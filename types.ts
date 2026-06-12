@@ -7,6 +7,7 @@ export enum ModelType {
 export enum APIProvider {
   GEMINI = 'gemini',
   GPT = 'gpt',
+  ATLAS = 'atlas',
 }
 
 export interface ProviderAPISettings {
@@ -20,6 +21,7 @@ export interface APISettings {
   activeProvider: APIProvider;
   gemini: ProviderAPISettings;
   gpt: ProviderAPISettings;
+  atlas: ProviderAPISettings;
 }
 
 export enum AspectRatio {
@@ -124,4 +126,4 @@ export interface GenerationState {
   currentTask?: string;
 }
 
-export type Language = 'en' | 'zh' | 'es' | 'fr' | 'de' | 'ja' | 'ko' | 'pt';
+export type Language = 'en' | 'zh' | 'ja';

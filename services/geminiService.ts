@@ -24,7 +24,7 @@ const requestOpenAI = async (
   init: RequestInit,
 ) => {
   if (!providerSettings.apiKey.trim()) {
-    throw new Error("Please configure an OpenAI API Key before generating stickers.");
+    throw new Error("Please configure an API Key before generating stickers.");
   }
 
   const response = await fetch(getOpenAIEndpointUrl(providerSettings, path), {
@@ -43,6 +43,104 @@ const requestOpenAI = async (
   }
 
   return payload;
+};
+
+const generateAtlasText = async (
+  prompt: string,
+  providerSettings: ProviderAPISettings,
+  imageDataUrl?: string,
+): Promise<string> => {
+  if (!providerSettings.textModel.trim()) {
+    throw new Error("Please configure an Atlas Cloud text model before using helper features.");
+  }
+
+  const content: any = imageDataUrl
+    ? [
+        { type: "text", text: prompt },
+        { type: "image_url", image_url: { url: imageDataUrl } },
+      ]
+    : prompt;
+
+  const payload = await requestOpenAI(providerSettings, "api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: providerSettings.textModel,
+      messages: [{ role: "user", content }],
+    }),
+  });
+
+  const text = payload?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) {
+    throw new Error("No text data found in Atlas Cloud response.");
+  }
+
+  return text.trim();
+};
+
+const ATLAS_POLL_INTERVAL_MS = 2000;
+const ATLAS_POLL_TIMEOUT_MS = 120000;
+
+const generateAtlasImage = async (
+  providerSettings: ProviderAPISettings,
+  model: string,
+  fullPrompt: string,
+): Promise<string> => {
+  if (!providerSettings.imageModel.trim() && !model.trim()) {
+    throw new Error("Please configure an Atlas Cloud image model before generating stickers.");
+  }
+
+  const imageModel = model.trim() || providerSettings.imageModel.trim();
+
+  const submission = await requestOpenAI(providerSettings, "api/v1/model/generateImage", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: imageModel,
+      prompt: fullPrompt,
+    }),
+  });
+
+  const predictionId = submission?.data?.id || submission?.id || submission?.data?.prediction_id;
+  if (!predictionId) {
+    throw new Error("Atlas Cloud did not return a prediction id.");
+  }
+
+  const startTime = Date.now();
+  while (Date.now() - startTime < ATLAS_POLL_TIMEOUT_MS) {
+    const result = await requestOpenAI(providerSettings, `api/v1/model/prediction/${predictionId}`, {
+      method: "GET",
+    });
+
+    const status = result?.data?.status || result?.status;
+    if (status === "completed" || status === "succeeded") {
+      const outputUrl = result?.data?.outputs?.[0] || result?.outputs?.[0];
+      if (!outputUrl) {
+        throw new Error("Atlas Cloud returned no image output.");
+      }
+
+      const imageResponse = await fetch(outputUrl);
+      const blob = await imageResponse.blob();
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    if (status === "failed" || status === "error") {
+      throw new Error(result?.data?.error || result?.error || "Atlas Cloud image generation failed.");
+    }
+
+    await new Promise(resolve => setTimeout(resolve, ATLAS_POLL_INTERVAL_MS));
+  }
+
+  throw new Error("Atlas Cloud image generation timed out.");
 };
 
 const extractOpenAIText = (payload: any): string => {
@@ -291,8 +389,10 @@ const generateSingleImage = async (
     const apiSettings = loadAPISettings();
     const activeProviderSettings = getActiveProviderSettings(apiSettings);
 
-    if (apiSettings.activeProvider === APIProvider.GPT) {
-      const rawBase64 = await generateOpenAIImage(activeProviderSettings, model, fullPrompt, request);
+    if (apiSettings.activeProvider === APIProvider.GPT || apiSettings.activeProvider === APIProvider.ATLAS) {
+      const rawBase64 = apiSettings.activeProvider === APIProvider.ATLAS
+        ? await generateAtlasImage(activeProviderSettings, model, fullPrompt)
+        : await generateOpenAIImage(activeProviderSettings, model, fullPrompt, request);
 
       if (shouldRemoveBg) {
         try {
@@ -431,6 +531,10 @@ export const analyzeStyleFromImage = async (base64Image: string): Promise<string
       return (await generateOpenAIText(analysisPrompt, activeProviderSettings, base64Image)).trim();
     }
 
+    if (apiSettings.activeProvider === APIProvider.ATLAS) {
+      return (await generateAtlasText(analysisPrompt, activeProviderSettings, base64Image)).trim();
+    }
+
     // Remove data URI prefix if present for the API call
     const cleanBase64 = base64Image.replace(/^data:image\/(png|jpeg|jpg|webp);base64,/, '');
     const ai = createGeminiClient(activeProviderSettings);
@@ -477,8 +581,12 @@ export const generateRelatedPrompts = async (category: string): Promise<string[]
       Cool Watermelon
       ...`;
 
-    if (apiSettings.activeProvider === APIProvider.GPT) {
-      return (await generateOpenAIText(prompt, activeProviderSettings))
+    if (apiSettings.activeProvider === APIProvider.GPT || apiSettings.activeProvider === APIProvider.ATLAS) {
+      const text = apiSettings.activeProvider === APIProvider.ATLAS
+        ? await generateAtlasText(prompt, activeProviderSettings)
+        : await generateOpenAIText(prompt, activeProviderSettings);
+
+      return text
         .split('\n')
         .map(line => line.trim())
         .filter(line => line.length > 0);
@@ -514,12 +622,17 @@ Each line should describe one distinct mini sticker in 3-8 words.
 Keep them visually related, concrete, and easy to draw.
 Return ONLY the list, one item per line. No numbering, no bullets, no extra text.`;
 
-    const text = apiSettings.activeProvider === APIProvider.GPT
-      ? await generateOpenAIText(prompt, activeProviderSettings)
-      : (await createGeminiClient(activeProviderSettings).models.generateContent({
-          model: activeProviderSettings.textModel,
-          contents: prompt,
-        })).text || "";
+    let text: string;
+    if (apiSettings.activeProvider === APIProvider.GPT) {
+      text = await generateOpenAIText(prompt, activeProviderSettings);
+    } else if (apiSettings.activeProvider === APIProvider.ATLAS) {
+      text = await generateAtlasText(prompt, activeProviderSettings);
+    } else {
+      text = (await createGeminiClient(activeProviderSettings).models.generateContent({
+        model: activeProviderSettings.textModel,
+        contents: prompt,
+      })).text || "";
+    }
 
     return text
       .split('\n')

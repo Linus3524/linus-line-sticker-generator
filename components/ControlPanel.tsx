@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { APIProvider, AspectRatio, ImageResolution, StickerRequest, StickerStyle } from '../types';
-import { STICKER_STYLES, ASPECT_RATIOS, RESOLUTIONS, AVAILABLE_FONTS, BACKGROUND_COLORS, PRESET_PROMPTS } from '../constants';
+import { STICKER_STYLES, ASPECT_RATIOS, RESOLUTIONS, AVAILABLE_FONTS, BACKGROUND_COLORS, PRESET_PROMPTS, LINE_SET_SIZES, LINE_EXPRESSION_PRESETS } from '../constants';
 import { Wand2, Layers, Monitor, Sliders, Check, Plus, Upload, Trash2, ImagePlus, Info, Type, Palette as PaletteIcon, Sparkles, Box, LayoutPanelLeft, Sticker, ChevronDown, Smile, ChevronUp, Save, X, Lightbulb, ListPlus } from 'lucide-react';
 import { analyzeStyleFromImage, generateCollectionItemPrompts, generateRelatedPrompts } from '../services/geminiService';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -83,6 +83,10 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
   const [newStyleImagePreview, setNewStyleImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // LINE set workflow
+  const [lineTargetCount, setLineTargetCount] = useState<number>(8);
+  const [selectedExpressions, setSelectedExpressions] = useState<Set<string>>(new Set());
+
   // Prompt Generator State
   const [promptCategory, setPromptCategory] = useState('');
   const [generatedPrompts, setGeneratedPrompts] = useState<string[]>([]);
@@ -98,10 +102,10 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
     ? {
         transparentMode: '透明 PNG 工作流',
         transparentHint: useStickerBorder
-          ? '会先生成黑色纯色背景以保护白边，再尝试移除背景。'
-          : '会先生成白色纯色背景，再尝试移除背景。适合图标、贴纸包和透明素材。',
+          ? '會先生成黑色純色背景以保護白邊，再嘗試移除背景。'
+          : '會先生成白色純色背景，再嘗試移除背景。適合圖示、貼圖包和透明素材。',
         backgroundMode: '保留背景',
-        backgroundHint: '会保留你选择的背景色，适合海报、卡片或场景图。',
+        backgroundHint: '會保留你選擇的背景色，適合海報、卡片或場景圖。',
       }
     : {
         transparentMode: 'Transparent PNG workflow',
@@ -113,15 +117,15 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
       };
   const layoutCopy = language === 'zh'
     ? {
-        typeTitle: '生成类型',
-        collectionCount: '子贴纸数量',
-        customCountHint: 'AI 可能无法在一张图上生成过多的贴纸，请注意。',
-        itemTitle: '每张子贴纸内容',
-        itemHint: '可手动输入，也可以根据上方提示词一键生成。',
-        itemPlaceholder: (index: number) => `第 ${index} 张贴纸内容`,
-        generateItems: 'AI 生成子内容',
+        typeTitle: '生成類型',
+        collectionCount: '子貼圖數量',
+        customCountHint: 'AI 可能無法在一張圖上生成過多的貼圖，請注意。',
+        itemTitle: '每張子貼圖內容',
+        itemHint: '可手動輸入，也可以根據上方提示詞一鍵生成。',
+        itemPlaceholder: (index: number) => `第 ${index} 張貼圖內容`,
+        generateItems: 'AI 生成子內容',
         generatingItems: '生成中...',
-        mainPromptLabel: layoutMode === 'collection' ? '贴纸集合主题' : t('prompt_label'),
+        mainPromptLabel: layoutMode === 'collection' ? '貼圖集合主題' : t('prompt_label'),
       }
     : {
         typeTitle: 'Generation type',
@@ -225,6 +229,46 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
     } else {
         setPrompt(prev => prev + '\n' + preset);
     }
+  };
+
+  const promptLineCount = prompt.split('\n').map(p => p.trim()).filter(Boolean).length;
+
+  const toggleExpression = (expression: string) => {
+    setSelectedExpressions(prev => {
+      const next = new Set(prev);
+      if (next.has(expression)) {
+        next.delete(expression);
+      } else {
+        next.add(expression);
+      }
+      return next;
+    });
+  };
+
+  const addSelectedExpressions = () => {
+    const expressions = LINE_EXPRESSION_PRESETS[language].filter(item => selectedExpressions.has(item));
+    if (expressions.length === 0) return;
+
+    if (layoutMode === 'collection') {
+      setCollectionItemPrompts(prev => {
+        const next = [...prev];
+        let cursor = 0;
+        for (let i = 0; i < next.length && cursor < expressions.length; i++) {
+          if (!next[i].trim()) {
+            next[i] = expressions[cursor];
+            cursor += 1;
+          }
+        }
+        return next;
+      });
+    } else {
+      setPrompt(prev => {
+        const existing = prev.trim();
+        return existing ? `${existing}\n${expressions.join('\n')}` : expressions.join('\n');
+      });
+    }
+
+    setSelectedExpressions(new Set());
   };
 
   // Handler for Style Creation Image
@@ -492,6 +536,75 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
           />
         </div>
         
+        {/* LINE set size + progress */}
+        <div className="rounded-xl border border-orange-100 bg-orange-50/40 p-2.5 space-y-2">
+            <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-orange-800 uppercase tracking-wider">{t('line_set_size')}</span>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-md ${
+                    promptLineCount === lineTargetCount
+                        ? 'bg-orange-100 text-orange-700'
+                        : 'bg-amber-100 text-amber-700'
+                }`}>
+                    {t('line_target_progress')} {promptLineCount} / {lineTargetCount}
+                </span>
+            </div>
+            <div className="flex gap-1.5">
+                {LINE_SET_SIZES.map((size) => (
+                    <button
+                        key={size}
+                        type="button"
+                        onClick={() => setLineTargetCount(size)}
+                        disabled={isGenerating}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-black transition-colors border ${
+                            lineTargetCount === size
+                                ? 'bg-orange-500 text-white border-orange-500 shadow-sm'
+                                : 'bg-white text-stone-500 border-stone-200 hover:border-orange-300 hover:text-orange-600'
+                        }`}
+                    >
+                        {size}
+                    </button>
+                ))}
+            </div>
+        </div>
+
+        {/* LINE expression quick-select chips */}
+        <div className="flex flex-col gap-1.5">
+            <span className="text-[10px] font-bold text-stone-400 flex items-center gap-1">
+                <Smile size={10} /> {t('line_expressions_title')}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+                {LINE_EXPRESSION_PRESETS[language].map((expression) => {
+                    const isSelected = selectedExpressions.has(expression);
+                    return (
+                        <button
+                            key={expression}
+                            type="button"
+                            onClick={() => toggleExpression(expression)}
+                            disabled={isGenerating}
+                            className={`text-[10px] font-bold px-2 py-1 rounded-md transition-colors border ${
+                                isSelected
+                                    ? 'bg-orange-500 text-white border-orange-500'
+                                    : 'bg-white text-stone-500 border-stone-200 hover:border-orange-300 hover:text-orange-600'
+                            }`}
+                        >
+                            {expression}
+                        </button>
+                    );
+                })}
+            </div>
+            {selectedExpressions.size > 0 && (
+                <button
+                    type="button"
+                    onClick={addSelectedExpressions}
+                    disabled={isGenerating}
+                    className="w-full py-1.5 rounded-lg bg-orange-100 text-orange-700 text-[11px] font-black hover:bg-orange-200 transition-colors flex items-center justify-center gap-1"
+                >
+                    <ListPlus size={12} />
+                    {t('line_expressions_add')} ({selectedExpressions.size})
+                </button>
+            )}
+        </div>
+
         {/* Preset Suggestions - Compact for sidebar */}
         <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-bold text-stone-400 flex items-center gap-1">
@@ -805,7 +918,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
             {imageModelOptions.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
-            <option value="custom">{language === 'zh' ? '自定义模型名称...' : 'Custom model name...'}</option>
+            <option value="custom">{language === 'zh' ? '自定義模型名稱...' : 'Custom model name...'}</option>
           </select>
           {isCustomModel && (
             <input
@@ -813,14 +926,14 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
               value={customModel}
               onChange={(e) => setCustomModel(e.target.value)}
               disabled={isGenerating}
-              placeholder={activeProvider === APIProvider.GPT ? 'e.g. gpt-image-2' : 'e.g. gemini-3.1-flash-image-preview'}
+              placeholder={activeProvider === APIProvider.GPT ? 'e.g. gpt-image-2' : activeProvider === APIProvider.ATLAS ? 'e.g. seedream-3.0' : 'e.g. gemini-3.1-flash-image-preview'}
               className="w-full p-1.5 rounded-lg border border-orange-200 bg-white text-xs font-bold text-stone-700 focus:border-orange-400 outline-none"
             />
           )}
           <p className="text-[10px] text-stone-400 leading-snug">
             {language === 'zh'
-              ? `当前使用 ${activeProvider === APIProvider.GPT ? 'GPT / OpenAI' : 'Gemini'} 图片模型；如果中转站改了模型名，可在这里手动输入。`
-              : `Using ${activeProvider === APIProvider.GPT ? 'GPT / OpenAI' : 'Gemini'} image models. Enter a custom name if your proxy exposes different model IDs.`}
+              ? `當前使用 ${activeProvider === APIProvider.GPT ? 'GPT / OpenAI' : activeProvider === APIProvider.ATLAS ? 'Atlas Cloud' : 'Gemini'} 圖片模型；如果中轉站改了模型名，可在這裡手動輸入。`
+              : `Using ${activeProvider === APIProvider.GPT ? 'GPT / OpenAI' : activeProvider === APIProvider.ATLAS ? 'Atlas Cloud' : 'Gemini'} image models. Enter a custom name if your proxy exposes different model IDs.`}
           </p>
         </div>
 
@@ -984,7 +1097,7 @@ const ControlPanel: React.FC<ControlPanelProps> = ({
               flex items-center justify-center space-x-2 transition-all transform active:scale-[0.98]
               ${isGenerating || !isFormValid 
                 ? 'bg-stone-300 cursor-not-allowed shadow-none' 
-                : 'bg-gradient-to-r from-orange-500 to-rose-500 hover:to-rose-600 hover:shadow-orange-300 hover:-translate-y-0.5'}
+                : 'bg-gradient-to-r from-orange-500 to-orange-600 hover:to-orange-700 hover:shadow-orange-300 hover:-translate-y-0.5'}
             `}
           >
             {isGenerating ? (

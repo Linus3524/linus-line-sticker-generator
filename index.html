@@ -3,19 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>StickerCraft AI</title>
+    <title>Linus Line貼圖自動生成器</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="apple-touch-icon" href="/logo.svg" />
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-6WV712X0XJ"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-
-      gtag('config', 'G-6WV712X0XJ');
-    </script>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              /* LINE brand green scale mapped onto `orange` so every existing
+                 orange-* utility class in the app renders in LINE colors. */
+              orange: {
+                50: '#E9FBF0',
+                100: '#CDF5DC',
+                200: '#9CEBBB',
+                300: '#5FDD92',
+                400: '#23D06A',
+                500: '#06C755',
+                600: '#05A847',
+                700: '#048A3B',
+                800: '#066C30',
+                900: '#075929'
+              }
+            }
+          }
+        }
+      };
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@300;400;500;600;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
     <!-- Additional Fonts for Sticker Text -->
     <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Pacifico&family=Orbitron:wght@400;700&family=Creepster&family=Abril+Fatface&display=swap" rel="stylesheet">
@@ -35,11 +50,11 @@
         background: transparent;
       }
       ::-webkit-scrollbar-thumb {
-        background: #fdba74; /* orange-300 */
+        background: #5FDD92; /* line green 300 */
         border-radius: 4px;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: #f97316; /* orange-500 */
+        background: #06C755; /* LINE brand green */
       }
     </style>
   <script type="importmap">

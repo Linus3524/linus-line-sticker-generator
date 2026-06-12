@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, Github, Globe, Settings2, KeyRound, RotateCcw, X } from 'lucide-react';
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, Globe, Settings2, KeyRound, RotateCcw, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { LANGUAGE_OPTIONS } from '../constants';
 import {
@@ -37,33 +37,30 @@ const Header: React.FC = () => {
   }, []);
 
   const selectedLanguage = LANGUAGE_OPTIONS.find(option => option.code === language) || LANGUAGE_OPTIONS[0];
-  const badgeLanguage = language === 'zh' ? 'zh' : 'en';
 
   const copy = language === 'zh'
     ? {
         settings: 'API 配置',
-        provider: '当前 API',
+        provider: '當前 API',
         gemini: 'Gemini',
         gpt: 'GPT / OpenAI',
+        atlas: 'Atlas Cloud',
         apiKey: 'API Key',
         endpoint: 'Endpoint',
-        imageModel: '图片生成模型',
+        imageModel: '圖片生成模型',
         helperModel: '文本模型',
-        apiKeyPlaceholder: '输入当前 API 的 Key',
-        endpointHint: 'Gemini 默认使用 Google 官方端点；GPT 默认使用 OpenAI /v1 端点。只有使用中转站时才需要修改。',
-        imageModelHint: '当前 API 必须配置一个图片生成模型。GPT 推荐 gpt-image-2，Gemini 推荐 Nano Banana 2。',
-        helperHint: '用于风格分析和提示词生成。当前 API 必须配置一个文本模型。',
-        disclaimerTitle: 'API 接入免责声明',
-        disclaimerDescription: '推荐优先使用 Gemini / OpenAI 官方 API 接入。官方 API 的可用性、计费和服务条款以对应官方平台为准。',
+        apiKeyPlaceholder: '輸入當前 API 的 Key',
+        endpointHint: 'Gemini 預設使用 Google 官方端點；GPT 預設使用 OpenAI /v1 端點。只有使用中轉站時才需要修改。',
+        imageModelHint: '當前 API 必須配置一個圖片生成模型。GPT 推薦 gpt-image-2，Gemini 推薦 Nano Banana 2。',
+        helperHint: '用於風格分析和提示詞生成。當前 API 必須配置一個文本模型。',
+        disclaimerTitle: 'API 接入免責宣告',
+        disclaimerDescription: '推薦優先使用 Gemini / OpenAI 官方 API 接入。官方 API 的可用性、計費和服務條款以對應官方平臺為準。',
         officialEndpoint: '接入地址',
-        officialAction: '打开官方入口',
-        proxyTitle: '仍然无法使用官方 API？',
-        proxyDescription: '如果因为地区、网络或账号限制无法使用官方 API，再考虑使用 VAPI 来做中转。',
-        proxyAction: '打开 VAPI',
-        showApiKey: '显示 API Key',
-        hideApiKey: '隐藏 API Key',
-        save: '保存配置',
-        reset: '恢复默认',
+        officialAction: '開啟官方入口',
+        showApiKey: '顯示 API Key',
+        hideApiKey: '隱藏 API Key',
+        save: '儲存配置',
+        reset: '恢復預設',
         configured: '已配置',
         missing: '未配置',
       }
@@ -72,6 +69,7 @@ const Header: React.FC = () => {
         provider: 'Active API',
         gemini: 'Gemini',
         gpt: 'GPT / OpenAI',
+        atlas: 'Atlas Cloud',
         apiKey: 'API Key',
         endpoint: 'Endpoint',
         imageModel: 'Image generation model',
@@ -84,9 +82,6 @@ const Header: React.FC = () => {
         disclaimerDescription: 'Prefer the official Gemini / OpenAI APIs first. Availability, billing, and terms are controlled by the official provider.',
         officialEndpoint: 'Endpoint',
         officialAction: 'Open official page',
-        proxyTitle: 'Still cannot use the official API?',
-        proxyDescription: 'If region, network, or account limits block official API access, you can consider VAPI as a proxy service.',
-        proxyAction: 'Open VAPI',
         showApiKey: 'Show API Key',
         hideApiKey: 'Hide API Key',
         save: 'Save settings',
@@ -112,6 +107,11 @@ const Header: React.FC = () => {
       name: 'OpenAI',
       endpoint: getProviderDefaultEndpoint(APIProvider.GPT),
       href: 'https://platform.openai.com/api-keys',
+    },
+    {
+      name: 'Atlas Cloud',
+      endpoint: getProviderDefaultEndpoint(APIProvider.ATLAS),
+      href: 'https://www.atlascloud.ai/zh-TW',
     },
   ];
 
@@ -144,27 +144,14 @@ const Header: React.FC = () => {
           <img
             src="/logo.svg"
             alt="StickerCraft logo"
-            className="h-10 w-10 rounded-xl shadow-lg shadow-orange-200 transform -rotate-3"
+            className="h-10 w-10"
           />
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-black text-stone-900 tracking-tight leading-none">
-              Sticker<span className="text-orange-500">{t('title_suffix')}</span>
+            <h1 className="flex items-baseline gap-1.5 font-black text-stone-900 tracking-tight leading-none">
+              <span className="text-xl sm:text-2xl">Linus</span>
+              <span className="text-xl sm:text-2xl text-orange-500">LINE</span>
+              <span className="text-sm sm:text-base text-orange-500">{t('title_suffix')}</span>
             </h1>
-            <a
-              href="https://world.guantou.site/"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Visit GuanTou Lab portfolio"
-              className="hidden md:inline-flex h-8 w-[136px] flex-shrink-0 items-center"
-            >
-              <img
-                src={`https://world.guantou.site/badge.svg?theme=light&accent=red&lang=${badgeLanguage}&size=sm`}
-                alt="GuanTou Lab"
-                width={136}
-                height={32}
-                className="h-8 w-[136px]"
-              />
-            </a>
           </div>
         </div>
         
@@ -222,15 +209,6 @@ const Header: React.FC = () => {
             )}
           </div>
 
-          <a
-            href="https://github.com/Leochens/StickerCraft"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Open StickerCraft on GitHub"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-stone-500 hover:bg-orange-50 hover:text-orange-600 transition-colors border border-transparent hover:border-orange-100"
-          >
-            <Github size={16} />
-          </a>
         </div>
       </div>
 
@@ -291,28 +269,10 @@ const Header: React.FC = () => {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="space-y-1">
-                    <p className="text-xs font-black text-emerald-900">{copy.proxyTitle}</p>
-                    <p className="text-xs text-emerald-700 leading-relaxed">{copy.proxyDescription}</p>
-                  </div>
-                  <a
-                    href="https://api.gpt.ge/register?aff=qMCL"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-black text-emerald-700 border border-emerald-100 shadow-sm hover:bg-emerald-100 hover:text-emerald-900 transition-colors"
-                  >
-                    {copy.proxyAction}
-                    <ExternalLink size={13} />
-                  </a>
-                </div>
-              </div>
-
               <div className="space-y-2">
                 <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">{copy.provider}</span>
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-stone-100 p-1">
-                  {[APIProvider.GEMINI, APIProvider.GPT].map((provider) => (
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-stone-100 p-1">
+                  {[APIProvider.GEMINI, APIProvider.GPT, APIProvider.ATLAS].map((provider) => (
                     <button
                       key={provider}
                       type="button"
@@ -323,7 +283,7 @@ const Header: React.FC = () => {
                           : 'text-stone-500 hover:text-stone-800'
                       }`}
                     >
-                      {provider === APIProvider.GPT ? copy.gpt : copy.gemini}
+                      {provider === APIProvider.GPT ? copy.gpt : provider === APIProvider.ATLAS ? copy.atlas : copy.gemini}
                     </button>
                   ))}
                 </div>
@@ -401,7 +361,7 @@ const Header: React.FC = () => {
 
               <div className="rounded-xl border border-orange-100 bg-orange-50/60 p-3 space-y-2">
                 <p className="text-xs font-black text-orange-800">
-                  {language === 'zh' ? `${activeProviderLabel} 模型建议` : `${activeProviderLabel} model suggestions`}
+                  {language === 'zh' ? `${activeProviderLabel} 模型建議` : `${activeProviderLabel} model suggestions`}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {activeImageModels.map((model) => (
@@ -426,7 +386,7 @@ const Header: React.FC = () => {
               <button
                 type="button"
                 onClick={handleSaveSettings}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-500 text-white font-black text-xs shadow-lg shadow-orange-200 hover:to-rose-600"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-orange-600 text-white font-black text-xs shadow-lg shadow-orange-200 hover:to-orange-700"
               >
                 {copy.save}
               </button>

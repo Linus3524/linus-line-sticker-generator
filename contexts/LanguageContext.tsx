@@ -12,8 +12,8 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem('stickerCraft_language') as Language | null;
-    return saved || 'zh';
+    const saved = localStorage.getItem('stickerCraft_language');
+    return saved === 'en' || saved === 'zh' || saved === 'ja' ? saved : 'zh';
   });
 
   const setLanguage = (lang: Language) => {

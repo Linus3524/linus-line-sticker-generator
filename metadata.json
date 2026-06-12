@@ -1,5 +1,5 @@
 {
-  "name": "StickerCraft AI",
-  "description": "A cartoon-style sticker generator powered by Gemini. Create custom, high-quality stickers in various styles with just a text prompt.",
+  "name": "Linus Line貼圖自動生成器",
+  "description": "AI sticker studio for LINE Creators Market. Generate a cohesive sticker set, then export publish-ready transparent PNGs (stickers up to 370x320, main 240x240, tab 96x74) as a LINE-ready ZIP.",
   "requestFramePermissions": []
 }

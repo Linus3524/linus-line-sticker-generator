@@ -19,7 +19,8 @@ import {
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { useLanguage } from '../contexts/LanguageContext';
-import { STICKER_STYLES } from '../constants';
+import { STICKER_STYLES, LINE_SET_SIZES } from '../constants';
+import { resizeStickerToLineSpec, renderLineFixedAsset, LINE_SPEC } from '../services/imageProcessing';
 
 interface GeneratedGridProps {
   images: GeneratedImage[];
@@ -94,6 +95,10 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
   const [isApplyingCrop, setIsApplyingCrop] = useState(false);
   const [isCollectionZipping, setIsCollectionZipping] = useState(false);
 
+  const [isLineModalOpen, setIsLineModalOpen] = useState(false);
+  const [lineMainId, setLineMainId] = useState<string | null>(null);
+  const [isLineZipping, setIsLineZipping] = useState(false);
+
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<string | null>(null);
   const [uploadPrompt, setUploadPrompt] = useState('');
@@ -134,39 +139,39 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
 
   const copy = language === 'zh'
     ? {
-        selectedReady: '已选择',
-        visibleReady: '当前可见',
-        deleteSelected: '删除',
-        confirmDelete: (count: number) => `确定删除选中的 ${count} 张贴纸吗？`,
-        noCategoryItems: '这个分类里还没有贴纸。',
-        collectionTitle: '贴纸集合',
+        selectedReady: '已選擇',
+        visibleReady: '當前可見',
+        deleteSelected: '刪除',
+        confirmDelete: (count: number) => `確定刪除選中的 ${count} 張貼圖嗎？`,
+        noCategoryItems: '這個分類裡還沒有貼圖。',
+        collectionTitle: '貼圖集合',
         splitOptions: '切分方式',
-        autoSplit: '一键切分',
-        autoSplitHint: '按透明像素和内容边界自动识别。',
-        manualSplit: '手动切分',
-        manualSplitHint: '设置宫格后，再按每格里的透明像素裁出贴纸。',
-        rows: '行数',
-        columns: '列数',
-        splitResult: '拆分结果',
-        downloadAll: '一键下载全部',
+        autoSplit: '一鍵切分',
+        autoSplitHint: '按透明畫素和內容邊界自動識別。',
+        manualSplit: '手動切分',
+        manualSplitHint: '設定宮格後，再按每格里的透明畫素裁出貼圖。',
+        rows: '行數',
+        columns: '列數',
+        splitResult: '拆分結果',
+        downloadAll: '一鍵下載全部',
         zippingAll: '打包中...',
-        splitEmpty: '还没有拆分结果。可以先选择一键切分，或设置宫格后手动切分。',
+        splitEmpty: '還沒有拆分結果。可以先選擇一鍵切分，或設定宮格後手動切分。',
         manageCrop: '重裁切',
-        applyCrop: '应用裁切',
+        applyCrop: '應用裁切',
         applyingCrop: '裁切中...',
         resetCrop: '重置',
-        cropHint: '负数扩大边界，正数收紧边界。',
-        cropEmpty: '选择一张拆分结果，右侧会显示重裁切预览和边界调整。',
-        typeAll: '全部类型',
-        typeSingle: '普通贴纸',
-        typeThreeViews: '三视图',
-        typeCollection: '贴纸集合',
+        cropHint: '負數擴大邊界，正數收緊邊界。',
+        cropEmpty: '選擇一張拆分結果，右側會顯示重裁切預覽和邊界調整。',
+        typeAll: '全部類型',
+        typeSingle: '普通貼圖',
+        typeThreeViews: '三檢視',
+        typeCollection: '貼圖集合',
         top: '上',
         right: '右',
         bottom: '下',
         left: '左',
-        sourcePreview: '集合原图',
-        pieces: '张',
+        sourcePreview: '集合原圖',
+        pieces: '張',
       }
     : {
         selectedReady: 'selected',
@@ -314,6 +319,59 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
     }
   };
 
+  // Selected stickers in gallery order, with collection sheets expanded into
+  // their split items — same expansion the ZIP batch download uses.
+  const lineExportItems = useMemo(() => (
+    images
+      .filter(img => selectedIds.has(img.id))
+      .flatMap(image => (image.collectionItems?.length ? image.collectionItems : [image]))
+  ), [images, selectedIds]);
+
+  const isValidLineCount = (LINE_SET_SIZES as readonly number[]).includes(lineExportItems.length);
+
+  const openLineModal = () => {
+    if (lineExportItems.length === 0) return;
+    setLineMainId(lineExportItems[0]?.id ?? null);
+    setIsLineModalOpen(true);
+  };
+
+  const handleLineExport = async () => {
+    if (lineExportItems.length === 0) return;
+    setIsLineZipping(true);
+
+    try {
+      const zip = new JSZip();
+
+      // Sequential on purpose: 40 simultaneous canvases can exhaust memory.
+      for (let i = 0; i < lineExportItems.length; i++) {
+        const resized = await resizeStickerToLineSpec(lineExportItems[i].dataUrl);
+        zip.file(`${String(i + 1).padStart(2, '0')}.png`, resized.split(',')[1], { base64: true });
+      }
+
+      const cover = lineExportItems.find(item => item.id === lineMainId) ?? lineExportItems[0];
+      zip.file('main.png', (await renderLineFixedAsset(cover.dataUrl, LINE_SPEC.main.width, LINE_SPEC.main.height)).split(',')[1], { base64: true });
+      zip.file('tab.png', (await renderLineFixedAsset(cover.dataUrl, LINE_SPEC.tab.width, LINE_SPEC.tab.height, 6)).split(',')[1], { base64: true });
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(content);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `line_stickers_${Date.now()}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      setIsLineModalOpen(false);
+      setSelectedIds(new Set());
+    } catch (error) {
+      console.error('Failed to export LINE zip', error);
+      alert('Failed to create the LINE zip file.');
+    } finally {
+      setIsLineZipping(false);
+    }
+  };
+
   const handleBatchDelete = () => {
     if (!onDeleteMany || selectedIds.size === 0) return;
     const ids = [...selectedIds];
@@ -421,6 +479,89 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
       left: toInset(cropAdjustments.left),
     };
   }, [cropAdjustments]);
+
+  const lineExportModal = isLineModalOpen && (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-sm p-4" onClick={() => !isLineZipping && setIsLineModalOpen(false)}>
+      <div
+        className="bg-white rounded-2xl w-full max-w-2xl max-h-[calc(100vh-2rem)] p-6 shadow-2xl animate-scale-in flex flex-col"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-bold text-stone-800">{t('line_export_title')}</h3>
+          <button
+            onClick={() => setIsLineModalOpen(false)}
+            disabled={isLineZipping}
+            className="p-2 rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className={`mb-3 rounded-xl px-3 py-2 text-xs font-bold ${
+          isValidLineCount
+            ? 'bg-orange-50 text-orange-700 border border-orange-100'
+            : 'bg-amber-50 text-amber-700 border border-amber-100'
+        }`}>
+          {lineExportItems.length} / {LINE_SET_SIZES.join(' · ')} — {isValidLineCount ? t('line_export_ready') : t('line_export_count_warning')}
+        </div>
+
+        <p className="text-xs text-stone-500 font-semibold mb-2">{t('line_pick_main')}</p>
+
+        <div className="flex-1 overflow-y-auto custom-scrollbar rounded-xl border border-stone-100 bg-stone-50 p-3">
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+            {lineExportItems.map((item, index) => {
+              const isCover = (lineMainId ?? lineExportItems[0]?.id) === item.id;
+              const needsTransparency = item.backgroundRemoved === false || (item.sourceType === 'uploaded' && item.backgroundRemoved === undefined);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setLineMainId(item.id)}
+                  className={`relative aspect-square rounded-lg overflow-hidden border-2 transition-all bg-[linear-gradient(45deg,#eee_25%,transparent_25%,transparent_75%,#eee_75%),linear-gradient(45deg,#eee_25%,transparent_25%,transparent_75%,#eee_75%)] bg-[length:12px_12px] bg-[position:0_0,6px_6px] ${
+                    isCover ? 'border-orange-500 ring-2 ring-orange-300' : 'border-transparent hover:border-orange-200'
+                  }`}
+                  title={needsTransparency ? t('line_transparency_warning') : undefined}
+                >
+                  <img src={item.dataUrl} alt={`sticker ${index + 1}`} className="w-full h-full object-contain" />
+                  <span className="absolute top-0.5 left-0.5 bg-stone-900/70 text-white text-[9px] font-black px-1 rounded">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  {isCover && (
+                    <span className="absolute bottom-0.5 left-0.5 right-0.5 bg-orange-500 text-white text-[9px] font-black px-1 py-0.5 rounded text-center">
+                      main / tab
+                    </span>
+                  )}
+                  {needsTransparency && (
+                    <span className="absolute top-0.5 right-0.5 bg-amber-400 text-stone-900 text-[9px] font-black px-1 rounded">!</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <p className="mt-3 text-[10px] text-stone-400 leading-relaxed">{t('line_spec_note')}</p>
+
+        <button
+          onClick={handleLineExport}
+          disabled={isLineZipping || lineExportItems.length === 0}
+          className="mt-3 w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        >
+          {isLineZipping ? (
+            <>
+              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+              {t('line_exporting')}
+            </>
+          ) : (
+            <>
+              <Archive size={16} />
+              {t('line_export_zip')}
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
 
   const uploadModal = isUploadModalOpen && (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-sm p-4">
@@ -930,7 +1071,7 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
           <button
             onClick={handleBatchDownload}
             disabled={isZipping}
-            className="flex items-center gap-2 font-bold text-sm bg-orange-500 hover:bg-orange-400 text-white px-4 py-2 rounded-full transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+            className="flex items-center gap-2 font-bold text-sm bg-stone-700 hover:bg-stone-600 text-white px-4 py-2 rounded-full transition-all disabled:opacity-70 disabled:cursor-not-allowed"
           >
             {isZipping ? (
               <>
@@ -945,6 +1086,14 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
             )}
           </button>
           <button
+            onClick={openLineModal}
+            disabled={isLineZipping}
+            className="flex items-center gap-2 font-bold text-sm bg-orange-500 hover:bg-orange-400 text-white px-4 py-2 rounded-full transition-all disabled:opacity-70 disabled:cursor-not-allowed whitespace-nowrap"
+          >
+            <Sticker size={16} />
+            {t('line_export_zip')}
+          </button>
+          <button
             onClick={() => setSelectedIds(new Set())}
             className="text-stone-400 hover:text-white transition-colors p-1"
           >
@@ -956,6 +1105,7 @@ const GeneratedGrid: React.FC<GeneratedGridProps> = ({
 
       {uploadModal}
       {collectionModal}
+      {lineExportModal}
     </div>
   );
 };

@@ -12,6 +12,10 @@ export const DEFAULT_GPT_ENDPOINT = "https://api.openai.com/v1/";
 export const DEFAULT_GPT_IMAGE_MODEL = "gpt-image-2";
 export const DEFAULT_GPT_TEXT_MODEL = "gpt-5.4-mini";
 
+export const DEFAULT_ATLAS_ENDPOINT = "https://api.atlascloud.ai/";
+export const DEFAULT_ATLAS_IMAGE_MODEL = "seedream-3.0";
+export const DEFAULT_ATLAS_TEXT_MODEL = "deepseek-ai/DeepSeek-V3.1";
+
 export const OFFICIAL_GEMINI_IMAGE_MODELS = [
   {
     value: ModelType.NANO_BANANA_2,
@@ -87,6 +91,44 @@ export const OFFICIAL_GPT_TEXT_MODELS = [
   },
 ];
 
+export const OFFICIAL_ATLAS_IMAGE_MODELS = [
+  {
+    value: "seedream-3.0",
+    label: "Seedream 3.0",
+    description: "ByteDance Seedream text-to-image model on Atlas Cloud",
+  },
+  {
+    value: "flux-1.1-pro",
+    label: "FLUX 1.1 Pro",
+    description: "Black Forest Labs FLUX image model on Atlas Cloud",
+  },
+  {
+    value: "qwen-image",
+    label: "Qwen Image",
+    description: "Alibaba Qwen image generation model on Atlas Cloud",
+  },
+  {
+    value: "gpt-image-2",
+    label: "GPT Image 2",
+    description: "OpenAI GPT Image 2 model available on Atlas Cloud",
+  },
+];
+
+export const OFFICIAL_ATLAS_TEXT_MODELS = [
+  {
+    value: "deepseek-ai/DeepSeek-V3.1",
+    label: "DeepSeek V3.1",
+  },
+  {
+    value: "deepseek-v3",
+    label: "DeepSeek V3",
+  },
+  {
+    value: "qwen/Qwen2.5-72B-Instruct",
+    label: "Qwen 2.5 72B Instruct",
+  },
+];
+
 export const OFFICIAL_IMAGE_MODELS = OFFICIAL_GEMINI_IMAGE_MODELS;
 export const OFFICIAL_TEXT_MODELS = OFFICIAL_GEMINI_TEXT_MODELS;
 
@@ -97,6 +139,7 @@ const getEnvValue = (key: string): string => {
 
 const getEnvGeminiApiKey = (): string => getEnvValue("GEMINI_API_KEY") || getEnvValue("API_KEY");
 const getEnvOpenAIApiKey = (): string => getEnvValue("OPENAI_API_KEY");
+const getEnvAtlasApiKey = (): string => getEnvValue("ATLAS_API_KEY");
 
 export const getDefaultGeminiSettings = (): ProviderAPISettings => ({
   apiKey: getEnvGeminiApiKey(),
@@ -112,19 +155,28 @@ export const getDefaultGPTSettings = (): ProviderAPISettings => ({
   textModel: DEFAULT_GPT_TEXT_MODEL,
 });
 
+export const getDefaultAtlasSettings = (): ProviderAPISettings => ({
+  apiKey: getEnvAtlasApiKey(),
+  endpoint: DEFAULT_ATLAS_ENDPOINT,
+  imageModel: DEFAULT_ATLAS_IMAGE_MODEL,
+  textModel: DEFAULT_ATLAS_TEXT_MODEL,
+});
+
 export const getDefaultAPISettings = (): APISettings => ({
   activeProvider: APIProvider.GEMINI,
   gemini: getDefaultGeminiSettings(),
   gpt: getDefaultGPTSettings(),
+  atlas: getDefaultAtlasSettings(),
 });
 
-type RawAPISettings = Partial<Omit<APISettings, "gemini" | "gpt">> & {
+type RawAPISettings = Partial<Omit<APISettings, "gemini" | "gpt" | "atlas">> & {
   gemini?: Partial<ProviderAPISettings>;
   gpt?: Partial<ProviderAPISettings>;
+  atlas?: Partial<ProviderAPISettings>;
 };
 
 const isAPIProvider = (value: unknown): value is APIProvider => (
-  value === APIProvider.GEMINI || value === APIProvider.GPT
+  value === APIProvider.GEMINI || value === APIProvider.GPT || value === APIProvider.ATLAS
 );
 
 const normalizeEndpoint = (endpoint: string | undefined, fallback: string): string => {
@@ -153,6 +205,7 @@ export const normalizeAPISettings = (raw: RawAPISettings | undefined): APISettin
     activeProvider: isAPIProvider(raw?.activeProvider) ? raw.activeProvider : defaults.activeProvider,
     gemini: normalizeProviderSettings(raw?.gemini, defaults.gemini),
     gpt: normalizeProviderSettings(raw?.gpt, defaults.gpt),
+    atlas: normalizeProviderSettings(raw?.atlas, defaults.atlas),
   };
 };
 
@@ -232,29 +285,41 @@ export const isProviderConfigured = (providerSettings: ProviderAPISettings): boo
   )
 );
 
-export const getProviderLabel = (provider: APIProvider) => (
-  provider === APIProvider.GPT ? "GPT / OpenAI" : "Gemini"
-);
+export const getProviderLabel = (provider: APIProvider) => {
+  if (provider === APIProvider.GPT) return "GPT / OpenAI";
+  if (provider === APIProvider.ATLAS) return "Atlas Cloud";
+  return "Gemini";
+};
 
-export const getProviderImageModels = (provider: APIProvider) => (
-  provider === APIProvider.GPT ? OFFICIAL_GPT_IMAGE_MODELS : OFFICIAL_GEMINI_IMAGE_MODELS
-);
+export const getProviderImageModels = (provider: APIProvider) => {
+  if (provider === APIProvider.GPT) return OFFICIAL_GPT_IMAGE_MODELS;
+  if (provider === APIProvider.ATLAS) return OFFICIAL_ATLAS_IMAGE_MODELS;
+  return OFFICIAL_GEMINI_IMAGE_MODELS;
+};
 
-export const getProviderTextModels = (provider: APIProvider) => (
-  provider === APIProvider.GPT ? OFFICIAL_GPT_TEXT_MODELS : OFFICIAL_GEMINI_TEXT_MODELS
-);
+export const getProviderTextModels = (provider: APIProvider) => {
+  if (provider === APIProvider.GPT) return OFFICIAL_GPT_TEXT_MODELS;
+  if (provider === APIProvider.ATLAS) return OFFICIAL_ATLAS_TEXT_MODELS;
+  return OFFICIAL_GEMINI_TEXT_MODELS;
+};
 
-export const getProviderDefaultImageModel = (provider: APIProvider) => (
-  provider === APIProvider.GPT ? DEFAULT_GPT_IMAGE_MODEL : DEFAULT_GEMINI_IMAGE_MODEL
-);
+export const getProviderDefaultImageModel = (provider: APIProvider) => {
+  if (provider === APIProvider.GPT) return DEFAULT_GPT_IMAGE_MODEL;
+  if (provider === APIProvider.ATLAS) return DEFAULT_ATLAS_IMAGE_MODEL;
+  return DEFAULT_GEMINI_IMAGE_MODEL;
+};
 
-export const getProviderDefaultTextModel = (provider: APIProvider) => (
-  provider === APIProvider.GPT ? DEFAULT_GPT_TEXT_MODEL : DEFAULT_GEMINI_TEXT_MODEL
-);
+export const getProviderDefaultTextModel = (provider: APIProvider) => {
+  if (provider === APIProvider.GPT) return DEFAULT_GPT_TEXT_MODEL;
+  if (provider === APIProvider.ATLAS) return DEFAULT_ATLAS_TEXT_MODEL;
+  return DEFAULT_GEMINI_TEXT_MODEL;
+};
 
-export const getProviderDefaultEndpoint = (provider: APIProvider) => (
-  provider === APIProvider.GPT ? DEFAULT_GPT_ENDPOINT : DEFAULT_GEMINI_ENDPOINT
-);
+export const getProviderDefaultEndpoint = (provider: APIProvider) => {
+  if (provider === APIProvider.GPT) return DEFAULT_GPT_ENDPOINT;
+  if (provider === APIProvider.ATLAS) return DEFAULT_ATLAS_ENDPOINT;
+  return DEFAULT_GEMINI_ENDPOINT;
+};
 
 const parseGeminiEndpoint = (endpoint: string) => {
   const trimmed = endpoint.trim() || DEFAULT_GEMINI_ENDPOINT;

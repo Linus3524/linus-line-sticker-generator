@@ -921,3 +921,192 @@ export const splitStickerCollection = async (
   const result = await splitStickerCollectionDetailed(dataUrl, options);
   return result.pieces.map((piece) => piece.dataUrl);
 };
+
+// --- LINE Creators Market export helpers ---
+
+export const LINE_SPEC = {
+  sticker: { maxWidth: 370, maxHeight: 320 },
+  main: { width: 240, height: 240 },
+  tab: { width: 96, height: 74 },
+  margin: 10,
+} as const;
+
+const LINE_ALPHA_THRESHOLD = 8;
+
+const getAlphaBounds = (snapshot: CanvasSnapshot): ImageCropBox | null => {
+  const { imageData, width, height } = snapshot;
+  const data = imageData.data;
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > LINE_ALPHA_THRESHOLD) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < 0) return null;
+  return { minX, minY, maxX, maxY };
+};
+
+// Progressive half-size downscaling keeps sticker outlines crisp when the
+// source (often 1K-2K) is reduced to LINE's 370px-class targets.
+const downscaleCanvas = (source: HTMLCanvasElement, targetWidth: number, targetHeight: number): HTMLCanvasElement => {
+  let current = source;
+
+  while (current.width / 2 >= targetWidth && current.height / 2 >= targetHeight) {
+    const half = document.createElement("canvas");
+    half.width = Math.max(targetWidth, Math.floor(current.width / 2));
+    half.height = Math.max(targetHeight, Math.floor(current.height / 2));
+    const halfCtx = half.getContext("2d");
+    if (!halfCtx) break;
+    halfCtx.imageSmoothingEnabled = true;
+    halfCtx.imageSmoothingQuality = "high";
+    halfCtx.drawImage(current, 0, 0, half.width, half.height);
+    current = half;
+  }
+
+  const result = document.createElement("canvas");
+  result.width = targetWidth;
+  result.height = targetHeight;
+  const resultCtx = result.getContext("2d");
+  if (resultCtx) {
+    resultCtx.imageSmoothingEnabled = true;
+    resultCtx.imageSmoothingQuality = "high";
+    resultCtx.drawImage(current, 0, 0, targetWidth, targetHeight);
+  }
+  return result;
+};
+
+const cropToCanvas = (snapshot: CanvasSnapshot, box: ImageCropBox): HTMLCanvasElement => {
+  const width = box.maxX - box.minX + 1;
+  const height = box.maxY - box.minY + 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.drawImage(snapshot.canvas, box.minX, box.minY, width, height, 0, 0, width, height);
+  }
+  return canvas;
+};
+
+const toEven = (value: number) => Math.max(2, 2 * Math.floor(value / 2));
+
+export interface LineStickerResizeOptions {
+  maxWidth?: number;
+  maxHeight?: number;
+  margin?: number;
+}
+
+/**
+ * Converts a sticker image into a LINE-compliant PNG: trims to the visible
+ * (alpha) bounding box, scales to fit inside maxWidth x maxHeight minus the
+ * margin, and centers it on a transparent canvas whose final dimensions are
+ * even numbers as LINE requires.
+ */
+export const resizeStickerToLineSpec = async (
+  dataUrl: string,
+  options: LineStickerResizeOptions = {},
+): Promise<string> => {
+  const maxWidth = options.maxWidth ?? LINE_SPEC.sticker.maxWidth;
+  const maxHeight = options.maxHeight ?? LINE_SPEC.sticker.maxHeight;
+  const margin = options.margin ?? LINE_SPEC.margin;
+
+  const snapshot = await loadImageSnapshot(dataUrl);
+  const bounds = getAlphaBounds(snapshot)
+    ?? { minX: 0, minY: 0, maxX: snapshot.width - 1, maxY: snapshot.height - 1 };
+  const content = cropToCanvas(snapshot, bounds);
+
+  const innerWidth = maxWidth - margin * 2;
+  const innerHeight = maxHeight - margin * 2;
+  const scale = Math.min(innerWidth / content.width, innerHeight / content.height);
+  const scaledWidth = Math.max(1, Math.round(content.width * scale));
+  const scaledHeight = Math.max(1, Math.round(content.height * scale));
+
+  const scaled = scale < 1
+    ? downscaleCanvas(content, scaledWidth, scaledHeight)
+    : (() => {
+        const up = document.createElement("canvas");
+        up.width = scaledWidth;
+        up.height = scaledHeight;
+        const upCtx = up.getContext("2d");
+        if (upCtx) {
+          upCtx.imageSmoothingEnabled = true;
+          upCtx.imageSmoothingQuality = "high";
+          upCtx.drawImage(content, 0, 0, scaledWidth, scaledHeight);
+        }
+        return up;
+      })();
+
+  const canvasWidth = toEven(Math.min(maxWidth, scaledWidth + margin * 2));
+  const canvasHeight = toEven(Math.min(maxHeight, scaledHeight + margin * 2));
+
+  const output = document.createElement("canvas");
+  output.width = canvasWidth;
+  output.height = canvasHeight;
+  const outputCtx = output.getContext("2d");
+  if (!outputCtx) {
+    throw new Error("Could not create a canvas context.");
+  }
+  outputCtx.drawImage(
+    scaled,
+    Math.round((canvasWidth - scaledWidth) / 2),
+    Math.round((canvasHeight - scaledHeight) / 2),
+  );
+
+  return output.toDataURL("image/png");
+};
+
+/**
+ * Renders a fixed-size LINE asset (main.png 240x240 or tab.png 96x74):
+ * the content is trimmed, contained inside the fixed canvas with a margin,
+ * and centered. Transparency is preserved.
+ */
+export const renderLineFixedAsset = async (
+  dataUrl: string,
+  width: number,
+  height: number,
+  margin: number = LINE_SPEC.margin,
+): Promise<string> => {
+  const snapshot = await loadImageSnapshot(dataUrl);
+  const bounds = getAlphaBounds(snapshot)
+    ?? { minX: 0, minY: 0, maxX: snapshot.width - 1, maxY: snapshot.height - 1 };
+  const content = cropToCanvas(snapshot, bounds);
+
+  const innerWidth = Math.max(1, width - margin * 2);
+  const innerHeight = Math.max(1, height - margin * 2);
+  const scale = Math.min(innerWidth / content.width, innerHeight / content.height);
+  const scaledWidth = Math.max(1, Math.round(content.width * scale));
+  const scaledHeight = Math.max(1, Math.round(content.height * scale));
+
+  const scaled = scale < 1
+    ? downscaleCanvas(content, scaledWidth, scaledHeight)
+    : content;
+
+  const output = document.createElement("canvas");
+  output.width = width;
+  output.height = height;
+  const outputCtx = output.getContext("2d");
+  if (!outputCtx) {
+    throw new Error("Could not create a canvas context.");
+  }
+  outputCtx.imageSmoothingEnabled = true;
+  outputCtx.imageSmoothingQuality = "high";
+  outputCtx.drawImage(
+    scaled,
+    Math.round((width - scaledWidth) / 2),
+    Math.round((height - scaledHeight) / 2),
+    scaledWidth,
+    scaledHeight,
+  );
+
+  return output.toDataURL("image/png");
+};
